@@ -53,8 +53,8 @@ build does this automatically).
 ## Usage
 
 All types live in the `WebSharper.ChartJs` namespace. A chart is created with
-`Chart(canvas, config)`; the config is a `ChartCreate` holding a `ChartData` and
-an `Options`.
+`Chart(canvas, config)`; the config is a `ChartCreate` holding a `ChartData`, an
+`Options` and the chart `Type`.
 
 ### A line chart
 
@@ -82,12 +82,11 @@ let LineChart () =
     options.MaintainAspectRatio <- false
     options.Scales <- New [ ("y", box (LinearAxis(BeginAtZero = true))) ]
 
-    let config = ChartCreate(data, options)
+    let config = ChartCreate(data, options, Type = ChartType.Line)
     Chart("line", config)
 ```
 
-`Chart` takes a canvas element or an element id (the `?elementId` inline
-resolves a string with `document.getElementById`). The `Data` property accepts a
+`Chart` takes a canvas element, its id, or a `CanvasRenderingContext2D`. The `Data` property accepts a
 number array; the colour properties accept a single colour or a per-point array.
 
 ### Titles, legends and plugins
@@ -130,17 +129,21 @@ data.Labels <- [| "January"; "February"; "March" |]
 let chart = Chart("line", config)
 
 chart.Update()
+chart.Update(UpdateMode.None)  // apply changes without animating
 chart.Reset()
-chart.Resize()
+chart.Resize(800, 400)
+chart.SetDatasetVisibility(0, false)
+chart.Hide(1, 2)               // hide one data point
 chart.ToBase64Image()          // -> "data:image/png;base64,..."
-chart.GetDatasetMeta(0)        // metadata for one data set
+chart.GetDatasetMeta(0)        // ChartMeta: type, label, visibility, ...
 chart.GetElementsAtEventForMode ev, InteractionMode.Index, Interaction(Intersect = false), false
 chart.Destroy()
 ```
 
 `Chart.Version` reports the loaded Chart.js version, and `Chart.Defaults` is the
 global defaults object. Hover/click callbacks (`Options.OnHover`,
-`Options.OnClick`) receive the native event plus an `ActiveElement[]`.
+`Options.OnClick`) receive a `ChartEvent` (its `Native` is the DOM event), an
+`ActiveElement[]` and the chart.
 
 ## Notes on the API
 
@@ -148,9 +151,12 @@ global defaults object. Hover/click callbacks (`Options.OnHover`,
   `chart.js/auto`, which registers every controller, scale, element and plugin.
   Nothing is fetched from a CDN; add `chart.js` to your front-end dependencies
   (WebSharper registers it as an `NpmDependencies` entry).
-- **Options are passed to `ChartCreate`.** `ChartCreate(data, options)` builds
-  the `{ data, options }` config; pass an `Options()` (with defaults) when you
-  do not need any customisation.
+- **Options are passed to `ChartCreate`.** `ChartCreate(data, options, Type = …)`
+  builds the `{ type, data, options }` config; pass an `Options()` (with
+  defaults) when you do not need any customisation.
+- **Set the chart `Type`.** The data-set classes set each data set's `type`, but
+  Chart.js picks the chart-wide defaults from the top-level `type`. Without it a
+  pie or doughnut legend shows the data set label instead of the data labels.
 - **Union-typed members use `Union1Of2` / `Union2Of2`.** Chart.js accepts a
   scalar *or* an array for many properties (`backgroundColor`, `borderColor`,
   `data`, `padding`, …). In F#, wrap the value in the matching case, e.g.
@@ -158,12 +164,12 @@ global defaults object. Hover/click callbacks (`Options.OnHover`,
 - **Callbacks are delegates.** WIG maps `^->` to `System.Func`/`System.Action`,
   so a tooltip `label` callback is
   `System.Func<TooltipItem, obj, string array>` and `OnClick` is
-  `System.Action<Dom.Event, ActiveElement[]>`.
+  `System.Action<ChartEvent, ActiveElement[], Chart>`.
 - **Options use named arguments.** The optional fields are settable properties,
   so `Font(Size = 18, Style = FontStyle.Italic)` and
   `TitleConfig(Display = true, Text = Union1Of2 "…")` both work.
 - **Chart.js 4 no longer has `Chart.Line(...)`.** Construct charts with
-  `Chart(canvas, config)`; the per-type data-set classes supply the chart type.
+  `Chart(canvas, config)` and set `ChartCreate`'s `Type`.
 - **Event inspection uses `getElementsAtEventForMode`.** Chart.js 4 removed the
   legacy `getElementAtEvent` / `getElementsAtEvent` / `getDatasetAtEvent`
   helpers. Use `GetElementsAtEventForMode(event, mode, Interaction(...),
