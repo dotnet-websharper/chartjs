@@ -296,24 +296,25 @@ module Client =
     // Hover/click wiring shared by every chart.
     let attachInteraction (o: Options) (name: string) =
         o.OnHover <-
-            System.Action<Dom.Event, ActiveElement array>(fun _ els ->
+            System.Action<ChartEvent, ActiveElement array, Chart>(fun _ els _ ->
                 if els.Length > 0 then
                     hovered.Value <- sprintf "%s: element index %d in dataset %d" name els.[0].Index els.[0].DatasetIndex
                 else
                     hovered.Value <- "-")
         o.OnClick <-
-            System.Action<Dom.Event, ActiveElement array>(fun _ els ->
+            System.Action<ChartEvent, ActiveElement array, Chart>(fun ev els _ ->
                 if els.Length > 0 then
                     status.Value <- sprintf "Clicked %s: element index %d in dataset %d." name els.[0].Index els.[0].DatasetIndex
                 else
-                    status.Value <- sprintf "Clicked %s, but no data element was under the pointer." name)
+                    status.Value <- sprintf "Clicked %s at (%.0f, %.0f), but no data element was under the pointer." name ev.X ev.Y)
 
-    let create (name: string) (data: ChartData) (options: Options) =
+    let create (name: string) (chartType: ChartType) (data: ChartData) (options: Options) =
         match byId name with
         | None -> ()
         | Some el ->
             attachInteraction options name
-            let c = Chart(el, ChartCreate(data, options))
+            // `Type` sets the chart-wide defaults (e.g. a pie legend lists the labels).
+            let c = Chart(el, ChartCreate(data, options, Type = chartType))
             // Exercise the event-inspection API on click.
             el.AddEventListener("click", (fun (ev: Dom.Event) ->
                 let hits =
@@ -325,15 +326,15 @@ module Client =
     let createAll () =
         // Read/override the global defaults through the static surface.
         Chart.Defaults.MaintainAspectRatio <- false
-        create "line" lineData lineOptions
-        create "bar" barData barOptions
-        create "pie" pieData pieOptions
-        create "doughnut" doughnutData doughnutOptions
-        create "polarArea" polarData polarOptions
-        create "bubble" bubbleData bubbleOptions
-        create "scatter" scatterData scatterOptions
-        create "radar" radarData radarOptions
-        create "mixed" mixedData mixedOptions
+        create "line" ChartType.Line lineData lineOptions
+        create "bar" ChartType.Bar barData barOptions
+        create "pie" ChartType.Pie pieData pieOptions
+        create "doughnut" ChartType.Doughnut doughnutData doughnutOptions
+        create "polarArea" ChartType.PolarArea polarData polarOptions
+        create "bubble" ChartType.Bubble bubbleData bubbleOptions
+        create "scatter" ChartType.Scatter scatterData scatterOptions
+        create "radar" ChartType.Radar radarData radarOptions
+        create "mixed" ChartType.Bar mixedData mixedOptions
         status.Value <- sprintf "Created %d charts with Chart.js %s." charts.Length Chart.Version
         hovered.Value <- "-"
 
@@ -347,7 +348,7 @@ module Client =
 
     let update (name: string) =
         match get name with
-        | Some c -> c.Update(); status.Value <- sprintf "Updated the %s chart." name
+        | Some c -> c.Update(UpdateMode.Active); status.Value <- sprintf "Updated the %s chart." name
         | None -> status.Value <- sprintf "The %s chart is not created yet." name
 
     let randomizeLine () =
@@ -428,7 +429,9 @@ module Client =
         match get "line" with
         | Some c ->
             let meta = c.GetDatasetMeta(0)
-            status.Value <- sprintf "getDatasetMeta(0) label: %s." meta.Label
+            status.Value <-
+                sprintf "getDatasetMeta(0): %s dataset \"%s\", visible: %b (%d visible dataset(s))."
+                    meta.Type meta.Label (c.IsDatasetVisible 0) (c.GetVisibleDatasetCount())
         | None -> status.Value <- "The line chart is not created yet."
 
     // ------------------------------------------------------------------

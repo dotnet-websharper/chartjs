@@ -60,12 +60,27 @@ module Definition =
             "scatter"
         ]
 
-    let ADataSet = 
+    /// The `mode` argument of `chart.update(mode)`.
+    let UpdateMode =
+        Pattern.EnumStrings "UpdateMode" [
+            "resize"
+            "reset"
+            "none"
+            "hide"
+            "show"
+            "default"
+            "active"
+        ]
+
+    let ADataSet =
         Pattern.Config "ADataSet" {
             Required = []
             Optional = [
                 "label", T<string>
                 "order", T<int>
+                "hidden", T<bool>
+                "parsing", T<bool> + T<obj>
+                "normalized", T<bool>
             ]
         }
 
@@ -144,6 +159,8 @@ module Definition =
                 [
                     "datasets", !| ADataSet.Type
                     "labels", T<string []>
+                    "xLabels", T<string []>
+                    "yLabels", T<string []>
                 ]
         }
 
@@ -151,20 +168,66 @@ module Definition =
         Pattern.Config "ActiveElement" {
             Required = []
             Optional = [
-                "element", T<Dom.Element>
+                // A Chart.js element (point, bar, arc, ...), not a DOM element.
+                "element", T<obj>
                 "datasetIndex", T<int>
                 "index", T<int>
             ]
         }
 
+    /// The `{ datasetIndex, index }` pairs `chart.setActiveElements` takes.
+    let ActiveDataPoint =
+        Pattern.Config "ActiveDataPoint" {
+            Required = [
+                "datasetIndex", T<int>
+                "index", T<int>
+            ]
+            Optional = []
+        }
+
+    let ChartArea =
+        Pattern.Config "ChartArea" {
+            Required = []
+            Optional = [
+                "top", T<float>
+                "left", T<float>
+                "right", T<float>
+                "bottom", T<float>
+                "width", T<float>
+                "height", T<float>
+            ]
+        }
+
+    let ChartSize =
+        Pattern.Config "ChartSize" {
+            Required = []
+            Optional = [
+                "width", T<float>
+                "height", T<float>
+            ]
+        }
+
+    /// The event Chart.js passes to `onClick`/`onHover` and the legend handlers.
+    /// The original DOM event is in `Native`.
+    let ChartEvent =
+        Pattern.Config "ChartEvent" {
+            Required = []
+            Optional = [
+                "type", T<string>
+                "native", T<Dom.Event>
+                "x", T<float>
+                "y", T<float>
+            ]
+        }
+
     let ScaleType =
         Pattern.EnumStrings "ScaleType" [
-            "cartesian"
             "category"
             "linear"
             "logarithmic"
             "time"
             "timeseries"
+            "radialLinear"
         ]
               
     let JoinStyle =
@@ -174,6 +237,12 @@ module Definition =
             "miter"
         ]
 
+    let ArcBorderAlign =
+        Pattern.EnumStrings "ArcBorderAlign" [
+            "center"
+            "inner"
+        ]
+
     let ArcConfig =
         Pattern.Config "ArcConfig" {
             Required = []
@@ -181,9 +250,17 @@ module Definition =
                 [
                     "angle", T<int> + T<float>
                     "backgroundColor", T<string> + !| T<string>
-                    "borderAlign", AlignString.Type
+                    "borderAlign", ArcBorderAlign.Type
                     "borderColor",  T<string> + !| T<string>
+                    "borderDash", T<float []>
+                    "borderDashOffset", T<float>
+                    "borderJoinStyle", JoinStyle.Type
+                    "borderRadius", T<int> + T<obj>
                     "borderWidth", T<int>
+                    "circular", T<bool>
+                    "hoverOffset", T<int>
+                    "offset", T<int>
+                    "spacing", T<int>
                 ]
         }
 
@@ -192,10 +269,13 @@ module Definition =
             Required = []
             Optional = [
                 "backgroundColor", T<string> + !| T<string>
+                "base", T<float>
                 "borderWidth", T<int>
                 "borderColor", T<string> + !| T<string>
                 "borderSkipped", T<string>
                 "borderRadius", T<int> + T<obj>
+                "hoverBorderRadius", T<int> + T<obj>
+                "inflateAmount", T<float> + T<string>
                 "pointStyle", PointStyle.Type // + Image
             ]
         }
@@ -216,7 +296,9 @@ module Definition =
                     "capBezierPoints", T<bool>
                     "cubicInterpolationMode", T<string>
                     "fill", T<bool> + T<string> + Fill.Type
-                    "stepped", T<bool>
+                    "stepped", T<bool> + T<string>
+                    "spanGaps", T<bool> + T<float>
+                    "segment", T<obj>
                 ]
         }
 
@@ -232,31 +314,21 @@ module Definition =
                     "borderColor", T<string> + !| T<string>
                     "hitRadius", T<int>
                     "hoverRadius", T<int>
+                    "hoverBackgroundColor", T<string> + !| T<string>
+                    "hoverBorderColor", T<string> + !| T<string>
                     "hoverBorderWidth", T<int>
-                ]
-        }
-
-    let RectangleConfig =
-        Pattern.Config "RectangleConfig" {
-            Required = []
-            Optional =
-                [
-                    "backgroundColor", T<string> + !| T<string>
-                    "borderWidth", T<int>
-                    "borderColor", T<string> + !| T<string>
-                    "borderSkipped", T<string>
+                    "drawActiveElementsOnTop", T<bool>
                 ]
         }
 
     let ElementConfig =
         Pattern.Config "ElementConfig" {
             Required = []
-            Optional = 
+            Optional =
                 [
                     "arc", ArcConfig.Type
                     "line", LineConfig.Type
                     "point", PointConfig.Type
-                    "rectangle", RectangleConfig.Type
                     "bar", BarConfig.Type
                 ]
         }
@@ -283,6 +355,17 @@ module Definition =
             ]
         }
 
+    /// A tick, as passed to a tick `callback`.
+    let Tick =
+        Pattern.Config "Tick" {
+            Required = []
+            Optional = [
+                "value", T<float>
+                "label", T<string> + T<string []>
+                "major", T<bool>
+            ]
+        }
+
     let TickConfig =
         Pattern.Config "TickConfig" {
             Required = []
@@ -290,7 +373,7 @@ module Definition =
                 [
                     "backdropColor", T<string> + !| T<string>
                     "backdropPadding", Padding
-                    "callback", T<float> * T<float> * T<float []> ^-> T<obj>
+                    "callback", T<float> * T<int> * !| Tick ^-> T<obj>
                     "display", T<bool>
                     "color", T<string> + !| T<string>
                     "font", Font.Type
@@ -315,21 +398,21 @@ module Definition =
                 "includeBounds", T<bool>
                 "labelOffset", T<int>
                 "maxRotation", T<int>
+                "maxTicksLimit", T<int>
                 "minRotation", T<int>
                 "mirror", T<bool>
             ]
         }
         |=> Inherits TickConfig
-    
+
     let LinearTick =
         Pattern.Config "LinearTick" {
             Required = []
             Optional = [
                 "count", T<int>
                 "format", T<obj>
-                "maxTickLimit", T<int>
                 "precision", T<int>
-                "stepSize", T<int>
+                "stepSize", T<int> + T<float>
             ]
         }
         |=> Inherits CartesianTick
@@ -338,7 +421,8 @@ module Definition =
         Pattern.Config "TimeTick" {
             Required = []
             Optional = [
-                ("source", TickSource.Type)
+                "source", TickSource.Type
+                "stepSize", T<int> + T<float>
             ]
         }
         |=> Inherits CartesianTick
@@ -349,25 +433,34 @@ module Definition =
             Optional = [
                 "count", T<int>
                 "format", T<obj>
-                "maxTickLimit", T<int>
+                "maxTicksLimit", T<int>
                 "precision", T<int> + T<float>
-                "stepSize", T<int>
+                "stepSize", T<int> + T<float>
             ]
         }
         |=> Inherits TickConfig
+
+    /// The axis line (`scales.<id>.border`); Chart.js 4 moved it out of `grid`.
+    let ScaleBorder =
+        Pattern.Config "ScaleBorder" {
+            Required = []
+            Optional = [
+                "display", T<bool>
+                "color", T<string>
+                "width", T<int>
+                "dash", T<float []>
+                "dashOffset", T<float>
+                "z", T<int>
+            ]
+        }
 
     let ScaleGrid =
         Pattern.Config "ScaleGrid" {
             Required = []
             Optional = [
-                "borderColor", T<string> + !| T<string>
-                "borderWidth", T<int>
-                "borderDash", T<int []> + T<float []>
-                "borderDashOffset", T<float>
                 "circular", T<bool>
                 "color", T<string> + !| T<string>
                 "display", T<bool>
-                "drawBorder", T<bool>
                 "drawOnChartArea", T<bool>
                 "drawTicks", T<bool>
                 "lineWidth", T<int>
@@ -389,14 +482,15 @@ module Definition =
                     "type", ScaleType.Type
                     "alignToPixels", T<bool>
                     "backgroundColor", T<string> + !| T<string>
-                    "display", T<bool>
+                    "clip", T<bool>
+                    "display", T<bool> + T<string>
                     "grid", ScaleGrid.Type
-                    "min", T<int> + T<string>
-                    "max", T<int> + T<string>
+                    "min", T<int> + T<string> + T<float>
+                    "max", T<int> + T<string> + T<float>
                     "reverse", T<bool>
                     "stacked", T<bool> + T<string>
-                    "suggestedMax", T<int>
-                    "suggestedMin", T<int>
+                    "suggestedMax", T<int> + T<float>
+                    "suggestedMin", T<int> + T<float>
                     "ticks", TickConfig.Type
                     "weight", T<int>
 
@@ -409,8 +503,8 @@ module Definition =
                     "afterBuildTicks", TSelf ^-> T<unit>
                     "beforeTickToLabelConversion", TSelf ^-> T<unit>
                     "afterTickToLabelConversion", TSelf ^-> T<unit>
-                    "beforeCalculateTickRotation", TSelf ^-> T<unit>
-                    "afterCalculateTickRotation", TSelf ^-> T<unit>
+                    "beforeCalculateLabelRotation", TSelf ^-> T<unit>
+                    "afterCalculateLabelRotation", TSelf ^-> T<unit>
                     "beforeFit", TSelf ^-> T<unit>
                     "afterFit", TSelf ^-> T<unit>
                     "afterUpdate", TSelf ^-> T<unit>
@@ -478,13 +572,12 @@ module Definition =
         Pattern.Config "ScaleTime" {
             Required = []
             Optional = [
-                "displayFormats", T<obj>
+                "displayFormats", DisplayFormat.Type + T<obj>
                 "isoWeekday", T<bool> + T<int>
-                "parser", T<string> // + func
+                "parser", T<string> + (T<obj> ^-> T<float>)
                 "round", T<string>
                 "tooltipFormat", T<string>
                 "unit", TimeUnit.Type
-                "stepSize", T<int>
                 "minUnit", TimeUnit.Type
             ]
         }
@@ -494,6 +587,7 @@ module Definition =
             "x"
             "y"
             "xy"
+            "r"
         ]
 
     let PointLabel =
@@ -502,8 +596,10 @@ module Definition =
             Optional = [
                 "backdropColor", T<string> + !| T<string>
                 "backdropPadding", Padding
-                "display", T<bool>
-                //"callback", LabelConfig.Type ^-> PointLabel.Type
+                "borderRadius", T<int> + T<obj>
+                "display", T<bool> + T<string>
+                "callback", T<string> * T<int> ^-> T<obj>
+                "centerPointLabels", T<bool>
                 "color", T<string> + !| T<string>
                 "font", Font.Type
                 "padding", T<int>
@@ -518,6 +614,8 @@ module Definition =
                 "align", AlignString.Type
                 "text", T<string> + T<string []>
                 "color", T<string> + !| T<string>
+                "strokeColor", T<string>
+                "strokeWidth", T<int>
                 "font", Font.Type
                 "padding", Padding
             ]
@@ -537,10 +635,13 @@ module Definition =
             Required = []
             Optional = [
                 "bounds", ScaleBound.Type
-                "position", AxisPosition.Type
+                "position", AxisPosition.Type + T<obj>
                 "axis", ScaleAxis.Type
                 "offset", T<bool>
                 "title", ScaleTitle.Type
+                "border", ScaleBorder.Type
+                "stack", T<string>
+                "stackWeight", T<float>
             ]
         }
         |=> Inherits Scale
@@ -573,15 +674,20 @@ module Definition =
                 ("format", T<obj>)
             ]
         }
+        |=> Inherits CartesianAxis
 
+    /// A `time` axis. Chart.js needs a date adapter for it, for example the
+    /// `chartjs-adapter-date-fns` npm package imported once in your app.
     let TimeAxis =
         Pattern.Config "TimeAxis" {
             Required = []
             Optional = [
                 "adapters", ScaleAdapter.Type
                 "time", ScaleTime.Type
+                "offsetAfterAutoskip", T<bool>
             ]
         }
+        |=> Inherits CartesianAxis
     
     let TimeSeriesAxis = Pattern.Config "TimeSeriesAxis" {Required = []; Optional = []} |=> Inherits TimeAxis
 
@@ -617,7 +723,9 @@ module Definition =
                 [
                     ("padding", Padding)
                 ]
-            Optional = []
+            Optional = [
+                ("autoPadding", T<bool>)
+            ]
         }
 
     let TitlePosition =
@@ -653,16 +761,28 @@ module Definition =
                     "display", T<bool>
                     "font", Font.Type
                     "padding", Padding
+                    "position", AlignString.Type
                     "text", T<string>
                 ]
         }
+
+    /// Horizontal text alignment (`left`, `center`, `right`), used by the
+    /// tooltip and the legend labels.
+    let TooltipTextAlign =
+        Pattern.EnumStrings "TooltipTextAlign" [
+            "left"
+            "right"
+            "center"
+        ]
 
     let LegendItem =
         Class "LegendItem"
         |+> Instance [
             "text" =@ T<string>
             "borderRadius" =@ T<int> // + BorderRadius.Type
-            "dataSetIndex" =@ T<int>
+            "datasetIndex" =@ T<int>
+            "index" =@ T<int>
+            "textAlign" =@ T<string>
             "fillStyle" =@ T<string>
             "fontColor" =@ T<string> + !| T<string>
             "hidden" =@ T<bool>
@@ -683,17 +803,28 @@ module Definition =
                 [
                     "boxWidth", T<int>
                     "boxHeight", T<int>
-                    "color", T<int> + !| T<string>
+                    "borderRadius", T<int>
+                    "color", T<string>
                     "font", Font.Type
                     "padding", Padding
                     "generateLabels", ChartClass ^-> Type.ArrayOf LegendItem
-                    "filter", LegendItem * T<obj> ^-> T<unit>
-                    "sort", (LegendItem.Type * LegendItem.Type * T<obj> ^-> T<unit>)
+                    "filter", LegendItem * T<obj> ^-> T<bool>
+                    "sort", (LegendItem.Type * LegendItem.Type * T<obj> ^-> T<int>)
                     "pointStyle", PointStyle.Type // + Image
-                    "textAlign", AlignString.Type
+                    "pointStyleWidth", T<int>
+                    "textAlign", TooltipTextAlign.Type
                     "usePointStyle", T<bool>
+                    "useBorderRadius", T<bool>
                 ]
         }
+
+    /// The legend instance passed to the legend handlers.
+    let LegendElement =
+        Class "LegendElement"
+        |+> Instance [
+            "chart" =? ChartClass
+            "legendItems" =? !| LegendItem
+        ]
 
     let LegendConfig =
         Pattern.Config "LegendConfig" {
@@ -706,9 +837,9 @@ module Definition =
                     "maxHeight", T<int>
                     "maxWidth", T<int>
                     "fullSize", T<bool>
-                    "onClick", (T<Dom.Event> * LegendItem ^-> T<unit>)
-                    "onHover", (T<Dom.Event> * LegendItem ^-> T<unit>)
-                    "onLeave", (T<Dom.Event> * LegendItem ^-> T<unit>)
+                    "onClick", (ChartEvent * LegendItem * LegendElement ^-> T<unit>)
+                    "onHover", (ChartEvent * LegendItem * LegendElement ^-> T<unit>)
+                    "onLeave", (ChartEvent * LegendItem * LegendElement ^-> T<unit>)
                     "reverse", T<bool>
                     "labels", LegendLabelConfig.Type
                     "rtl", T<bool>
@@ -738,8 +869,10 @@ module Definition =
                     "raw", T<obj>
                     "formattedValue", T<string>
                     "dataset", T<obj>
-                    "dataSetIndex", T<int>
-                    "element", ElementConfig.Type
+                    "datasetIndex", T<int>
+                    "dataIndex", T<int>
+                    // A Chart.js element (point, bar, arc, ...).
+                    "element", T<obj>
                 ]
         }
 
@@ -750,9 +883,24 @@ module Definition =
                     "borderColor", T<string> + !| T<string>
                     "backgroundColor", T<string> + !| T<string>
                 ]
+            Optional = [
+                "borderWidth", T<int>
+                "borderDash", T<float []>
+                "borderDashOffset", T<float>
+                "borderRadius", T<int> + T<obj>
+            ]
+        }
+
+    /// What the tooltip `labelPointStyle` callback returns.
+    let LabelPointStyle =
+        Pattern.Config "LabelPointStyle" {
+            Required = [
+                "pointStyle", PointStyle.Type
+                "rotation", T<int>
+            ]
             Optional = []
         }
-            
+
 
     let TooltipCallbacks =
         Pattern.Config "TooltipCallbacks" {
@@ -765,9 +913,9 @@ module Definition =
                     "beforeBody", Type.ArrayOf TooltipItem * T<obj> ^-> T<string []>
                     "beforeLabel", TooltipItem * T<obj> ^-> T<string []>
                     "label", TooltipItem * T<obj> ^-> T<string []>
-                    "labelColor", TooltipItem * ChartClass ^-> !| LabelColor
-                    "labelTextColor", TooltipItem * ChartClass ^-> !| LabelColor
-                    "labelPointStyle", TooltipItem * ChartClass ^-> PointStyle
+                    "labelColor", TooltipItem ^-> LabelColor
+                    "labelTextColor", TooltipItem ^-> T<string>
+                    "labelPointStyle", TooltipItem ^-> LabelPointStyle
                     "afterLabel", TooltipItem * T<obj> ^-> T<string []>
                     "afterBody", Type.ArrayOf TooltipItem * T<obj> ^-> T<string []>
                     "beforeFooter", Type.ArrayOf TooltipItem * T<obj> ^-> T<string []>
@@ -795,13 +943,6 @@ module Definition =
             "top"
             "center"
             "bottom"
-        ]     
-        
-    let TooltipTextAlign =
-        Pattern.EnumStrings "TooltipTextAlign" [
-            "left"
-            "right"
-            "center"
         ]
 
     let TooltipModes =
@@ -814,18 +955,59 @@ module Definition =
             "y"
         ]
 
-    let Context = //TODO
+    /// The context a scriptable option function receives.
+    let Context =
         Pattern.Config "Context" {
             Required = []
             Optional = [
                 "chart", ChartClass.Type
+                "type", T<string>
+                "mode", T<string>
+                "active", T<bool>
                 "label", T<string>
                 "parsed", T<obj>
                 "raw", T<obj>
                 "formattedValue", T<string>
                 "dataset", T<obj>
                 "datasetIndex", T<int>
-                "element", ElementConfig.Type
+                "dataIndex", T<int>
+                // A Chart.js element (point, bar, arc, ...).
+                "element", T<obj>
+            ]
+        }
+
+    /// The tooltip model: what an `external` tooltip handler renders.
+    let TooltipModel =
+        Class "TooltipModel"
+        |+> Instance [
+            "chart" =? ChartClass
+            "dataPoints" =? !| TooltipItem
+            "opacity" =? T<float>
+            "x" =? T<float>
+            "y" =? T<float>
+            "width" =? T<float>
+            "height" =? T<float>
+            "caretX" =? T<float>
+            "caretY" =? T<float>
+            "xAlign" =? TooltipXAlign
+            "yAlign" =? TooltipYAlign
+            "title" =? T<string []>
+            "beforeBody" =? T<string []>
+            "body" =? T<obj []>
+            "afterBody" =? T<string []>
+            "footer" =? T<string []>
+            "labelColors" =? !| LabelColor
+            "labelTextColors" =? T<string []>
+            "getActiveElements" => T<unit> ^-> !| ActiveElement
+        ]
+
+    /// The argument of the tooltip `external` handler.
+    let TooltipContext =
+        Pattern.Config "TooltipContext" {
+            Required = []
+            Optional = [
+                "chart", ChartClass.Type
+                "tooltip", TooltipModel.Type
             ]
         }
 
@@ -835,9 +1017,12 @@ module Definition =
             Optional =
                 [
                     "enabled", T<bool>
-                    "external", Context.Type ^-> T<unit>
+                    "external", TooltipContext.Type ^-> T<unit>
                     "mode", TooltipModes.Type
                     "intersect", T<bool>
+                    "axis", Axis.Type
+                    "includeInvisible", T<bool>
+                    "boxPadding", T<int>
                     "position", TooltipPosition.Type
                     "callbacks", TooltipCallbacks.Type
                     "itemSort", T<obj> * T<obj> * !?T<obj> ^-> T<int>
@@ -910,11 +1095,14 @@ module Definition =
             "easeInOutBounce"
         ]
 
+    /// The event passed to `animation.onProgress` / `onComplete`.
     let AnimationCallbackObj =
         Class "AnimationCallbackObj"
         |+> Instance [
-            "chartInstance" =? ChartClass
-            "animationObject" =? T<obj>
+            "chart" =? ChartClass
+            "currentStep" =? T<float>
+            "numSteps" =? T<float>
+            "initial" =? T<bool>
         ]
 
     let Animation =
@@ -947,13 +1135,22 @@ module Definition =
             ]
         }
 
-    let Event = 
+    let Event =
         Pattern.EnumStrings "Event" [
             "mousemove"
             "mouseout"
+            "mouseenter"
+            "mousedown"
+            "mouseup"
             "click"
+            "dblclick"
+            "contextmenu"
+            "keydown"
+            "keypress"
+            "keyup"
             "touchstart"
             "touchmove"
+            "touchend"
         ]
 
     let DecimationAlgorithm =
@@ -969,10 +1166,34 @@ module Definition =
                 "enabled", T<bool>
                 "algorithm", DecimationAlgorithm.Type
                 "samples", T<int> + T<float>
+                "threshold", T<int>
             ]
         }
 
+    let ColorsConfig =
+        Pattern.Config "ColorsConfig" {
+            Required = []
+            Optional = [
+                "enabled", T<bool>
+                "forceOverride", T<bool>
+            ]
+        }
 
+    let FillerDrawTime =
+        Pattern.EnumStrings "FillerDrawTime" [
+            "beforeDraw"
+            "beforeDatasetDraw"
+            "beforeDatasetsDraw"
+        ]
+
+    let FillerConfig =
+        Pattern.Config "FillerConfig" {
+            Required = []
+            Optional = [
+                "drawTime", FillerDrawTime.Type
+                "propagate", T<bool>
+            ]
+        }
 
     let Interaction =
         Pattern.Config "Interaction" {
@@ -981,6 +1202,7 @@ module Definition =
                 "mode", InteractionMode.Type
                 "intersect", T<bool>
                 "axis", Axis.Type
+                "includeInvisible", T<bool>
             ]
         }
 
@@ -1014,6 +1236,8 @@ module Definition =
                 "subtitle", TitleConfig.Type
                 "tooltip", TooltipConfig.Type
                 "decimation", Decimation.Type
+                "colors", ColorsConfig.Type
+                "filler", FillerConfig.Type
             ]
         }
 
@@ -1024,21 +1248,37 @@ module Definition =
                 [
                     "responsive", T<bool>
                     "maintainAspectRatio", T<bool>
-                    "aspectRatio", T<int>
-                    "onResize", (ChartClass * T<int> ^-> T<unit>)
+                    "aspectRatio", T<int> + T<float>
+                    "onResize", (ChartClass * ChartSize ^-> T<unit>)
                     "resizeDelay", T<int>
-                    "devicePixelRatio", T<int>
+                    "devicePixelRatio", T<int> + T<float>
                     "locale", T<string>
+                    "indexAxis", ScaleAxis.Type
+                    "clip", T<int> + T<obj>
+                    "color", T<string>
+                    "backgroundColor", T<string> + !| T<string>
+                    "borderColor", T<string> + !| T<string>
+                    "hoverBackgroundColor", T<string> + !| T<string>
+                    "hoverBorderColor", T<string> + !| T<string>
+                    "font", Font.Type
+                    "parsing", T<bool> + T<obj>
+                    "normalized", T<bool>
                     "interaction", Interaction.Type
+                    "hover", Interaction.Type
                     "events", !| Event.Type
-                    "onHover", (T<Dom.Event> * !| ActiveElement ^-> T<unit>)
-                    "onClick", (T<Dom.Event> * !| ActiveElement ^-> T<unit>)
-                    "animation", Animation.Type
+                    "onHover", (ChartEvent * !| ActiveElement * ChartClass ^-> T<unit>)
+                    "onClick", (ChartEvent * !| ActiveElement * ChartClass ^-> T<unit>)
+                    "animation", Animation.Type + T<bool>
+                    // A map from property name (or group, e.g. "colors") to an `Animations` config.
+                    "animations", T<obj>
                     "transitions", Transition.Type
                     "layout", LayoutConfig.Type
                     "plugins", Plugin.Type
                     "elements", ElementConfig.Type + !| ElementConfig.Type
+                    // A map from scale id ("x", "y", "r", ...) to an axis config.
                     "scales", T<obj>
+                    // Per-chart-type dataset defaults, e.g. { line: { ... } }.
+                    "datasets", T<obj>
                 ]
         }
 
@@ -1049,6 +1289,21 @@ module Definition =
                     "data", ChartData.Type
                     "options", Options.Type
                 ]
+            Optional = [
+                // The chart type. Chart.js uses it for the chart-wide defaults,
+                // e.g. a doughnut/pie legend lists the data labels.
+                "type", ChartType.Type
+                // Inline plugins for this chart only.
+                "plugins", !| T<obj>
+            ]
+        }
+
+    let ScatterDataObject =
+        Pattern.Config "ScatterDataObject" {
+            Required = [
+                "x", T<int> + T<float>
+                "y", T<int> + T<float>
+            ]
             Optional = []
         }
 
@@ -1069,7 +1324,8 @@ module Definition =
             "borderWidth", T<int>
             "clip", T<int> + T<obj>
             "cubicInterpolationMode", T<string>
-            "data", T<int []> + T<float []>
+            "data", T<int []> + T<float []> + !| ScatterDataObject
+            "drawActiveElementsOnTop", T<bool>
             "fill", T<bool> + Fill.Type
             "hoverBackgroundColor", T<string> + !| T<string>
             "hoverBorderCapStyle", T<string>
@@ -1143,13 +1399,14 @@ module Definition =
             "borderRadius", T<int>
             "categoryPercentage", T<float>
             "clip", T<int> + T<obj>
-            "data", T<int []> + T<float []>
+            "data", T<int []> + T<float []> + !| ScatterDataObject
             "grouped", T<bool>
             "hoverBackgroundColor", T<string> + !| T<string>
             "hoverBorderColor", T<string> + !| T<string>
             "hoverBorderWidth", T<int>
             "hoverBorderRadius", T<int>
             "indexAxis", T<string>
+            "inflateAmount", T<float> + T<string>
             "maxBarThickness", T<int>
             "minBarLength", T<int>
             "pointStyle", PointStyle.Type // + Image
@@ -1196,6 +1453,7 @@ module Definition =
             "pointRadius", T<int> + T<int []>
             "pointRotation", T<int>
             "pointStyle", PointStyle.Type // + Image
+            "showLine", T<bool>
             "spanGaps", T<bool>
         ]
 
@@ -1204,7 +1462,8 @@ module Definition =
             Required = []
             Optional =
                 [
-                    ("startAngle", T<int>)
+                    "spanGaps", T<bool> + T<float>
+                    "showLine", T<bool>
                 ]
         }
         |=> Inherits Options
@@ -1217,15 +1476,24 @@ module Definition =
             |> WithInline "{type:'polarArea'}"
         ]
         |+> Pattern.OptionalFields [
+            "angle", T<int> + T<float>
             "backgroundColor", T<string> + !| T<string>
             "borderAlign", T<string>
             "borderColor", T<string> + !| T<string>
+            "borderDash", T<float []>
+            "borderDashOffset", T<float>
+            "borderJoinStyle", JoinStyle.Type
+            "borderRadius", T<int> + T<obj>
             "borderWidth", T<int>
+            "circular", T<bool>
             "clip", T<int> + T<obj>
             "data", T<int []> + T<float []>
             "hoverBackgroundColor", T<string> + !| T<string>
             "hoverBorderColor", T<string> + !| T<string>
             "hoverBorderWidth", T<int>
+            "hoverOffset", T<int>
+            "offset", T<int>
+            "spacing", T<int>
         ]
 
     let EnhancedAnimation =
@@ -1244,8 +1512,8 @@ module Definition =
             Required = []
             Optional =
                 [
-                    ("startAngle", T<int>)
-                    
+                    "startAngle", T<int> + T<float>
+                    "spacing", T<int>
                 ]
         }
         |=> Inherits Options
@@ -1261,13 +1529,19 @@ module Definition =
             "backgroundColor", T<string> + !| T<string>
             "borderAlign", T<string>
             "borderColor", T<string> + !| T<string>
+            "borderDash", T<float []>
+            "borderDashOffset", T<float>
+            "borderJoinStyle", JoinStyle.Type
             "borderRadius", T<int> + T<obj>
             "borderWidth", T<int>
+            "circular", T<bool>
             "circumference", T<int>
             "clip", T<int> + T<obj>
             "data", T<int []> + T<float []>
             "hoverBackgroundColor", T<string> + !| T<string>
             "hoverBorderColor", T<string> + !| T<string>
+            "hoverBorderDash", T<float []>
+            "hoverBorderDashOffset", T<float>
             "hoverBorderWidth", T<int>
             "hoverOffset", T<int>
             "offset", T<int>
@@ -1287,13 +1561,19 @@ module Definition =
             "backgroundColor", T<string> + !| T<string>
             "borderAlign", T<string>
             "borderColor", T<string> + !| T<string>
+            "borderDash", T<float []>
+            "borderDashOffset", T<float>
+            "borderJoinStyle", JoinStyle.Type
             "borderRadius", T<int> + T<obj>
             "borderWidth", T<int>
+            "circular", T<bool>
             "circumference", T<int>
             "clip", T<int> + T<obj>
             "data", T<int []> + T<float []>
             "hoverBackgroundColor", T<string> + !| T<string>
             "hoverBorderColor", T<string> + !| T<string>
+            "hoverBorderDash", T<float []>
+            "hoverBorderDashOffset", T<float>
             "hoverBorderWidth", T<int>
             "hoverOffset", T<int>
             "offset", T<int>
@@ -1307,9 +1587,13 @@ module Definition =
             Required = []
             Optional =
                 [
-                    "cutoutPercentage", T<int>
+                    // A number of pixels, or a percentage string such as "50%".
+                    "cutout", T<int> + T<string>
+                    "radius", T<int> + T<string>
                     "rotation", T<float>
                     "circumference", T<float>
+                    "offset", T<int>
+                    "spacing", T<int>
                 ]
         }
         |=> Inherits Options
@@ -1347,15 +1631,6 @@ module Definition =
             "rotation", T<int>
             "radius", T<int>
         ]
-
-    let ScatterDataObject =
-        Pattern.Config "ScatterDataObject" {
-            Required = [
-                "x", T<int> + T<float>
-                "y", T<int> + T<float>
-            ]
-            Optional = []
-        }
 
     let ScatterChartDataSet =
         Class "ScatterChartDataSet"
@@ -1405,33 +1680,84 @@ module Definition =
             "yAxisID", T<string>
         ]
 
+    /// What `chart.getDatasetMeta(i)` returns.
+    let ChartMeta =
+        Class "ChartMeta"
+        |+> Instance [
+            "type" =? T<string>
+            "label" =? T<string>
+            "index" =? T<int>
+            "order" =? T<int>
+            "hidden" =@ T<bool>
+            "visible" =? T<bool>
+            "stack" =? T<string>
+            "indexAxis" =? T<string>
+            "xAxisID" =? T<string>
+            "yAxisID" =? T<string>
+            "data" =? T<obj []>
+            "dataset" =? ADataSet
+            "controller" =? T<obj>
+        ]
+
     let Chart =
-        let Context = (T<Dom.Element> + T<string>)?elementId
+        let Context = (T<Dom.Element> + T<string> + T<CanvasRenderingContext2D>)?item
         ChartClass
         |+> Static [
             Constructor (Context * ChartCreate)
-            Constructor (Context * !| ChartCreate)
             "defaults" =? Options
+            "overrides" =? T<obj>
+            "instances" =? T<obj>
+            "registry" =? T<obj>
             "version" =? T<string>
-            "getChart" => T<string> ^-> TSelf
+            "getChart" => (T<Dom.Element> + T<string> + T<CanvasRenderingContext2D>)?key ^-> TSelf
+            "register" => !+ T<obj> ^-> T<unit>
+            "unregister" => !+ T<obj> ^-> T<unit>
         ]
         |+> Instance [
+            "id" =? T<string>
+            "canvas" =? T<HTMLCanvasElement>
+            "ctx" =? T<CanvasRenderingContext2D>
+            "config" =? ChartCreate
+            "data" =@ ChartData
+            "options" =@ Options
+            "width" =? T<float>
+            "height" =? T<float>
+            "aspectRatio" =? T<float>
+            "currentDevicePixelRatio" =? T<float>
+            "chartArea" =? ChartArea
+            "scales" =? T<obj>
+            "attached" =? T<bool>
+            "legend" =? LegendElement
+            "tooltip" =? TooltipModel
+
             "destroy" => T<unit> ^-> T<unit>
             "update" => T<unit> ^-> T<unit>
-            "update" => T<int> ^-> T<unit>
-            "update" => T<int> * T<bool> ^-> T<unit>
+            "update" => UpdateMode?mode ^-> T<unit>
             "reset" => T<unit> ^-> T<unit>
             "render" => T<unit> ^-> T<unit>
-            "render" => T<int> ^-> T<unit>
-            "render" => T<int> * T<bool> ^-> T<unit>
+            "draw" => T<unit> ^-> T<unit>
             "stop" => T<unit> ^-> TSelf
             "clear" => T<unit> ^-> TSelf
-            "resize" => T<unit> ^-> TSelf
+            "resize" => T<unit> ^-> T<unit>
+            "resize" => T<int>?width * T<int>?height ^-> T<unit>
             "toBase64Image" => T<unit> ^-> T<string>
-            "generateLegend" => T<unit> ^-> T<string>
+            "toBase64Image" => T<string>?``type`` * !? T<float>?quality ^-> T<string>
             "getElementsAtEventForMode" =>
                 T<Dom.Event> * InteractionMode.Type * Interaction.Type * T<bool> ^-> !| ActiveElement
-            "getDatasetMeta" => T<int> ^-> ADataSet
+            "getDatasetMeta" => T<int> ^-> ChartMeta
+            "getSortedVisibleDatasetMetas" => T<unit> ^-> !| ChartMeta
+            "getVisibleDatasetCount" => T<unit> ^-> T<int>
+            "isDatasetVisible" => T<int>?datasetIndex ^-> T<bool>
+            "setDatasetVisibility" => T<int>?datasetIndex * T<bool>?visible ^-> T<unit>
+            "toggleDataVisibility" => T<int>?index ^-> T<unit>
+            "getDataVisibility" => T<int>?index ^-> T<bool>
+            "hide" => T<int>?datasetIndex * !? T<int>?dataIndex ^-> T<unit>
+            "show" => T<int>?datasetIndex * !? T<int>?dataIndex ^-> T<unit>
+            "getActiveElements" => T<unit> ^-> !| ActiveElement
+            "setActiveElements" => (!| ActiveDataPoint)?active ^-> T<unit>
+            "isPluginEnabled" => T<string>?pluginId ^-> T<bool>
+            "bindEvents" => T<unit> ^-> T<unit>
+            "unbindEvents" => T<unit> ^-> T<unit>
         ]
 
     let Assembly =
@@ -1456,7 +1782,6 @@ module Definition =
                 AnimationCallbackObj
                 Animation
                 ArcConfig
-                RectangleConfig
                 PointConfig
                 LineConfig
                 ElementConfig
@@ -1528,6 +1853,28 @@ module Definition =
                 TimeSeriesAxis
                 AxisPosition
                 Context
+                UpdateMode
+                ActiveDataPoint
+                ChartArea
+                ChartSize
+                ChartEvent
+                ArcBorderAlign
+                Tick
+                ScaleBorder
+                LegendElement
+                LabelPointStyle
+                TooltipModel
+                TooltipContext
+                ColorsConfig
+                FillerDrawTime
+                FillerConfig
+                ChartMeta
+                CartesianTick
+                LinearTick
+                TimeTick
+                LinearRadialTick
+                LinearRadialAxis
+                DisplayFormat
             ]
         ]
 
