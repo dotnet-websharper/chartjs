@@ -25,6 +25,9 @@ open WebSharper.InterfaceGenerator
 
 module Definition =
 
+    /// The data set classes are plain objects created by this binding, chart.js has no types of these names
+    let DataSetClass name = Class name
+
     let Class name = 
         Class name
         |> Import name "chart.js/auto"
@@ -1119,6 +1122,7 @@ module Definition =
                     "onComplete", AnimationCallbackObj ^-> T<unit>
                 ]
         }
+        |> WithTSType "any" // not the DOM or JavaScript type of this name
 
     let Animations =
         Pattern.Config "Animations" {
@@ -1152,6 +1156,7 @@ module Definition =
             "touchmove"
             "touchend"
         ]
+        |> WithTSType "any" // not the DOM or JavaScript type of this name
 
     let DecimationAlgorithm =
         Pattern.EnumStrings "DecimationAlgorithm" [
@@ -1240,6 +1245,7 @@ module Definition =
                 "filler", FillerConfig.Type
             ]
         }
+        |> WithTSType "any" // not the DOM or JavaScript type of this name
 
     let Options =
         Pattern.Config "Options" {
@@ -1308,7 +1314,7 @@ module Definition =
         }
 
     let LineChartDataSet =
-        Class "LineChartDataSet"
+        DataSetClass "LineChartDataSet"
         |=> Inherits ADataSet
         |+> Static [
             Constructor T<unit>
@@ -1382,7 +1388,7 @@ module Definition =
         |=> Inherits Scale
 
     let BarChartDataSet =
-        Class "BarChartDataSet"
+        DataSetClass "BarChartDataSet"
         |=> Inherits ADataSet
         |+> Static [
             Constructor T<unit>
@@ -1417,7 +1423,7 @@ module Definition =
         ]
 
     let RadarChartDataSet =
-        Class "RadarChartDataSet"
+        DataSetClass "RadarChartDataSet"
         |=> Inherits ADataSet
         |+> Static [
             Constructor T<unit>
@@ -1469,7 +1475,7 @@ module Definition =
         |=> Inherits Options
 
     let PolarAreaChartDataSet =
-        Class "PolarAreaChartDataSet"
+        DataSetClass "PolarAreaChartDataSet"
         |=> Inherits ADataSet
         |+> Static [
             Constructor T<unit>
@@ -1519,7 +1525,7 @@ module Definition =
         |=> Inherits Options
 
     let PieChartDataSet =
-        Class "PieChartDataSet"
+        DataSetClass "PieChartDataSet"
         |=> Inherits ADataSet
         |+> Static [
             Constructor T<unit>
@@ -1551,7 +1557,7 @@ module Definition =
         ]
 
     let DoughnutChartDataSet =
-        Class "DoughnutChartDataSet"
+        DataSetClass "DoughnutChartDataSet"
         |=> Inherits ADataSet
         |+> Static [
             Constructor T<unit>
@@ -1610,7 +1616,7 @@ module Definition =
         }
 
     let BubbleChartDataSet =
-        Class "BubbleChartDataSet"
+        DataSetClass "BubbleChartDataSet"
         |=> Inherits ADataSet
         |+> Static [
             Constructor T<unit>
@@ -1633,7 +1639,7 @@ module Definition =
         ]
 
     let ScatterChartDataSet =
-        Class "ScatterChartDataSet"
+        DataSetClass "ScatterChartDataSet"
         |=> Inherits ADataSet
         |+> Static [
             Constructor T<unit>
@@ -1703,7 +1709,10 @@ module Definition =
         let Context = (T<Dom.Element> + T<string> + T<CanvasRenderingContext2D>)?item
         ChartClass
         |+> Static [
-            Constructor (Context * ChartCreate)
+            // an element from WebSharper.UI is typed as Dom.Element, chart.js declares this argument as a canvas
+            Constructor (Context * ChartCreate?config)
+            |> Import "Chart" "chart.js/auto"
+            |> WithInline "new $import($item as any, $config)"
             "defaults" =? Options
             "overrides" =? T<obj>
             "instances" =? T<obj>
